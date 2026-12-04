@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PageCast — EPUB & PDF to Audiobook Studio</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #0b1222;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --success: #22c55e;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --warn-border: rgba(245, 158, 11, 0.45);
+      --warn-text: #fde68a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.75rem;
+      letter-spacing: -0.02em;
+    }
+    .badge {
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .disclaimer {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      padding: 0.85rem 1rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .card h2 {
+      margin: 0 0 0.85rem;
+      font-size: 1.1rem;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--accent);
+      background: rgba(99, 102, 241, 0.08);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    select, input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      font-size: 0.92rem;
+    }
+    .chapter-list {
+      max-height: 260px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface-2);
+    }
+    .chapter-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+    }
+    .chapter-row:last-child { border-bottom: none; }
+    .chapter-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .checkbox-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.6rem;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 0.7rem 1.3rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .progress-bar-wrap {
+      width: 100%;
+      height: 12px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 0.75rem 0;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--success));
+      transition: width 0.25s ease;
+    }
+    audio { width: 100%; margin-top: 0.75rem; }
+    .hidden { display: none; }
+    .error-text { color: #fca5a5; margin-top: 0.5rem; font-size: 0.9rem; }
+    a.download-btn {
+      display: inline-block;
+      margin-top: 0.75rem;
+      background: var(--success);
+      color: #052e16;
+      text-decoration: none;
+      font-weight: 700;
+      padding: 0.6rem 1.1rem;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>PageCast</h1>
+        <span style="color: var(--muted); font-size: 0.92rem;">EPUB &amp; PDF to Chapter-Marked Audiobook Studio</span>
+      </div>
+      <span class="badge">M4B · MP3 · Pluggable TTS</span>
+    </header>
+
+    <div class="disclaimer">
+      <strong>Legal &amp; Copyright Disclaimer:</strong> PageCast is intended solely for
+      <strong>public-domain books</strong> (e.g., Project Gutenberg, Standard Ebooks),
+      <strong>open-access documents</strong>, and <strong>content you hold the rights to convert</strong>.
+      Do not upload or convert unauthorized copyrighted material.
+    </div>
+
+    <div class="card">
+      <h2>1. Upload Book (EPUB or PDF)</h2>
+      <div id="dropzone" class="dropzone">
+        <p style="margin: 0 0 0.4rem;"><strong>Click to choose</strong> or drag &amp; drop an <code>.epub</code> or <code>.pdf</code></p>
+        <p style="margin: 0; color: var(--muted); font-size: 0.85rem;">Parsed locally — chapters, metadata, and cover art extracted automatically.</p>
+        <input id="fileInput" type="file" accept=".epub,.pdf" class="hidden" />
+      </div>
+      <div id="uploadError" class="error-text hidden"></div>
+    </div>
+
+    <div id="bookSection" class="card hidden">
+      <h2>2. Chapters &amp; Synthesis Settings</h2>
+      <p id="bookMeta" style="margin-top: 0; color: var(--muted);"></p>
+
+      <div id="chapterList" class="chapter-list"></div>
+
+      <div class="grid" style="margin-top: 1.1rem;">
+        <div>
+          <label for="engineSelect">TTS Engine</label>
+          <select id="engineSelect">
+            <option value="edge">Edge-TTS (Free Neural)</option>
+            <option value="kokoro">Kokoro-ONNX (Local CPU)</option>
+            <option value="openai">OpenAI TTS (API Key)</option>
+            <option value="mock">Mock (Offline Test Tone)</option>
+          </select>
+        </div>
+        <div>
+          <label for="voiceSelect">Voice</label>
+          <select id="voiceSelect"></select>
+        </div>
+        <div>
+          <label for="cadenceSelect">Narration Cadence</label>
+          <select id="cadenceSelect">
+            <option value="relaxed" selected>Relaxed Storytelling (0.94x · 650ms pauses)</option>
+            <option value="balanced">Balanced Audiobook (1.0x · 500ms pauses)</option>
+            <option value="brisk">Brisk Study (1.08x · 300ms pauses)</option>
+          </select>
+        </div>
+        <div>
+          <label for="speedInput">Speed (0.5 – 2.0)</label>
+          <input id="speedInput" type="number" step="0.02" min="0.5" max="2.0" value="0.94" />
+        </div>
+        <div>
+          <label for="formatSelect">Output Format</label>
+          <select id="formatSelect">
+            <option value="m4b">M4B (Chapters + Cover Art)</option>
+            <option value="mp3">MP3 (Universal Audio)</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="checkbox-line">
+        <input id="llmCleanCheck" type="checkbox" />
+        <span><strong>Smart formula verbalization (optional LLM):</strong> Only rewrite detected math formulas/equations into spoken English using local Ollama or OpenAI-compatible API.</span>
+      </label>
+
+      <label class="checkbox-line">
+        <input id="copyrightCheck" type="checkbox" />
+        <span>I confirm this file is in the public domain or that I hold the legal rights to convert it into an audiobook.</span>
+      </label>
+
+      <button id="convertBtn" disabled>Generate Audiobook</button>
+      <div id="convertError" class="error-text hidden"></div>
+    </div>
+
+    <div id="progressSection" class="card hidden">
+      <h2>3. Conversion Progress</h2>
+      <div id="statusText">Starting...</div>
+      <div class="progress-bar-wrap">
+        <div id="progressBar" class="progress-bar"></div>
+      </div>
+      <div id="resultArea" class="hidden">
+        <audio id="audioPlayer" controls></audio>
+        <a id="downloadLink" class="download-btn" href="#" download>Download Audiobook</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentUploadId = null;
+    let pollTimer = null;
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const uploadError = document.getElementById("uploadError");
+    const bookSection = document.getElementById("bookSection");
+    const bookMeta = document.getElementById("bookMeta");
+    const chapterList = document.getElementById("chapterList");
+    const engineSelect = document.getElementById("engineSelect");
+    const voiceSelect = document.getElementById("voiceSelect");
+    const cadenceSelect = document.getElementById("cadenceSelect");
+    const speedInput = document.getElementById("speedInput");
+    const CADENCE_PRESETS = {
+      relaxed: { speed: 0.94, paragraph_pause_ms: 650, title_pause_ms: 1400, chapter_pause_ms: 2200 },
+      balanced: { speed: 1.0, paragraph_pause_ms: 500, title_pause_ms: 1200, chapter_pause_ms: 1800 },
+      brisk: { speed: 1.08, paragraph_pause_ms: 300, title_pause_ms: 850, chapter_pause_ms: 1200 },
+    };
+    cadenceSelect.addEventListener("change", () => {
+      const preset = CADENCE_PRESETS[cadenceSelect.value] || CADENCE_PRESETS.balanced;
+      speedInput.value = preset.speed;
+    });
+    const copyrightCheck = document.getElementById("copyrightCheck");
+    const convertBtn = document.getElementById("convertBtn");
+    const convertError = document.getElementById("convertError");
+    const progressSection = document.getElementById("progressSection");
+    const statusText = document.getElementById("statusText");
+    const progressBar = document.getElementById("progressBar");
+    const resultArea = document.getElementById("resultArea");
+    const audioPlayer = document.getElementById("audioPlayer");
+    const downloadLink = document.getElementById("downloadLink");
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length) handleFile(fileInput.files[0]);
+    });
+    copyrightCheck.addEventListener("change", () => {
+      convertBtn.disabled = !copyrightCheck.checked || !currentUploadId;
+    });
+    engineSelect.addEventListener("change", () => loadVoices(engineSelect.value));
+
+    async function loadVoices(engine) {
+      voiceSelect.innerHTML = "<option>Loading voices...</option>";
+      try {
+        const res = await fetch(`/api/voices?engine=${encodeURIComponent(engine)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to load voices");
+        voiceSelect.innerHTML = "";
+        for (const v of data.voices) {
+          const opt = document.createElement("option");
+          opt.value = v.id;
+          opt.textContent = `${v.name} (${v.language})`;
+          if (v.id === data.default_voice) opt.selected = true;
+          voiceSelect.appendChild(opt);
+        }
+      } catch (err) {
+        voiceSelect.innerHTML = `<option value="">Default voice</option>`;
+      }
+    }
+
+    async function handleFile(file) {
+      uploadError.classList.add("hidden");
+      const form = new FormData();
+      form.append("file", file);
+      dropzone.querySelector("p").innerHTML = `<strong>Inspecting ${file.name}...</strong>`;
+      try {
+        const res = await fetch("/api/inspect", { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to parse book");
+
+        currentUploadId = data.upload_id;
+        bookMeta.textContent = `${data.title} — ${data.author} · ${data.chapters.length} chapters · ${data.total_words.toLocaleString()} words (~${data.estimated_minutes} min)`;
+        chapterList.innerHTML = "";
+        for (const ch of data.chapters) {
+          const row = document.createElement("label");
+          row.className = "chapter-row";
+          row.innerHTML = `
+            <input type="checkbox" class="ch-box" value="${ch.index}" checked />
+            <div>
+              <div><strong>${ch.index}. ${ch.title}</strong> <span class="chapter-meta">(${ch.word_count.toLocaleString()} words · ~${ch.estimated_minutes} min)</span></div>
+              <div class="chapter-meta">${ch.preview}...</div>
+            </div>`;
+          chapterList.appendChild(row);
+        }
+        bookSection.classList.remove("hidden");
+        convertBtn.disabled = !copyrightCheck.checked;
+        dropzone.querySelector("p").innerHTML = `<strong>Loaded:</strong> ${file.name} (click to replace)`;
+      } catch (err) {
+        uploadError.textContent = err.message;
+        uploadError.classList.remove("hidden");
+        dropzone.querySelector("p").innerHTML = `<strong>Click to choose</strong> or drag &amp; drop an <code>.epub</code> or <code>.pdf</code>`;
+      }
+    }
+
+    convertBtn.addEventListener("click", async () => {
+      convertError.classList.add("hidden");
+      resultArea.classList.add("hidden");
+      const selected = Array.from(document.querySelectorAll(".ch-box:checked")).map((el) => el.value);
+      if (!selected.length) {
+        convertError.textContent = "Select at least one chapter.";
+        convertError.classList.remove("hidden");
+        return;
+      }
+
+      convertBtn.disabled = true;
+      progressSection.classList.remove("hidden");
+      progressBar.style.width = "5%";
+      statusText.textContent = "Starting conversion...";
+
+      try {
+        const res = await fetch("/api/jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            upload_id: currentUploadId,
+            engine: engineSelect.value,
+            voice: voiceSelect.value || null,
+            speed: parseFloat(speedInput.value) || 0.94,
+            paragraph_pause_ms: (CADENCE_PRESETS[cadenceSelect.value] || CADENCE_PRESETS.balanced).paragraph_pause_ms,
+            title_pause_ms: (CADENCE_PRESETS[cadenceSelect.value] || CADENCE_PRESETS.balanced).title_pause_ms,
+            chapter_pause_ms: (CADENCE_PRESETS[cadenceSelect.value] || CADENCE_PRESETS.balanced).chapter_pause_ms,
+            normalize_audio: true,
+            output_format: document.getElementById("formatSelect").value,
+            chapters: selected.join(","),
+            llm_clean: document.getElementById("llmCleanCheck").checked,
+            copyright_confirmed: copyrightCheck.checked,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Failed to start job");
+        pollJob(data.job_id);
+      } catch (err) {
+        convertError.textContent = err.message;
+        convertError.classList.remove("hidden");
+        convertBtn.disabled = false;
+      }
+    });
+
+    function pollJob(jobId) {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        const res = await fetch(`/api/jobs/${jobId}`);
+        const data = await res.json();
+        statusText.textContent = `${data.message} (${data.percent}%)`;
+        progressBar.style.width = `${Math.max(5, data.percent)}%`;
+
+        if (data.status === "done") {
+          clearInterval(pollTimer);
+          progressBar.style.width = "100%";
+          statusText.textContent = `Done! ${data.book_title} (${data.chapters_converted} chapters, ${data.duration_seconds}s)`;
+          audioPlayer.src = data.download_url;
+          downloadLink.href = data.download_url;
+          resultArea.classList.remove("hidden");
+          convertBtn.disabled = false;
+        } else if (data.status === "error") {
+          clearInterval(pollTimer);
+          convertError.textContent = data.error || "Conversion failed.";
+          convertError.classList.remove("hidden");
+          convertBtn.disabled = false;
+        }
+      }, 900);
+    }
+
+    loadVoices("edge");
+  </script>
+</body>
+</html>

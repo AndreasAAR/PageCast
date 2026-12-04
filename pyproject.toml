@@ -1,0 +1,75 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pagecast"
+version = "0.1.0"
+description = "Transform public-domain and user-owned EPUB/PDF books into chapter-marked M4B and MP3 audiobooks with pluggable neural TTS."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+    { name = "AndreasAAR" }
+]
+keywords = ["audiobook", "tts", "epub", "pdf", "m4b", "kokoro", "edge-tts", "fastapi"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+
+dependencies = [
+    "ebooklib>=0.18",
+    "beautifulsoup4>=4.12.3",
+    "lxml>=5.3.0",
+    "pymupdf>=1.24.0",
+    "edge-tts>=6.1.12",
+    "imageio-ffmpeg>=0.5.1",
+    "typer>=0.12.5",
+    "rich>=13.9.0",
+    "fastapi>=0.115.0",
+    "httpx>=0.27.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.12",
+    "pydantic>=2.9.0",
+]
+
+[project.optional-dependencies]
+kokoro = [
+    "kokoro-onnx>=0.4.0",
+    "soundfile>=0.12.1",
+    "numpy>=1.26.0",
+]
+openai = [
+    "openai>=1.50.0",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0",
+    "ruff>=0.7.0",
+]
+
+[project.scripts]
+pagecast = "pagecast.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pagecast"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008", "E501"]

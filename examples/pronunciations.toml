@@ -1,0 +1,13 @@
+# Example PageCast Pronunciation Glossary
+# Pass with: uv run pagecast convert book.epub --glossary examples/pronunciations.toml
+#
+# Whole-word, case-insensitive replacements applied before TTS synthesis.
+
+[pronunciations]
+PyMuPDF = "pie mew P D F"
+kubectl = "kube control"
+SQL = "sequel"
+ONNX = "onics"
+EPUB = "ee-pub"
+M4B = "M 4 B"
+FastAPI = "Fast A P I"
