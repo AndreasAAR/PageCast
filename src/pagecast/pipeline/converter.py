@@ -17,7 +17,11 @@ from pagecast.ingestion import (
     TextRewriter,
     ingest_book,
 )
-from pagecast.ingestion.cleaner import apply_glossary, chunk_paragraphs, normalize_heading_for_speech
+from pagecast.ingestion.cleaner import (
+    apply_glossary,
+    normalize_heading_for_speech,
+    plan_chapter_segments,
+)
 from pagecast.models import Book, Chapter, ConversionConfig, ConversionResult, ProgressEvent
 from pagecast.tts import TTSEngine, create_engine
 
@@ -82,9 +86,9 @@ class AudiobookConverter:
             )
             llm_cleaner = SelectiveLLMCleaner(rewriter=rewriter, cache_dir=cache_dir)
 
-        # Prepare paragraph-preserving chunk plan across all selected chapters
-        # Each entry: (Chapter, has_separate_title_clip, list_of_text_segments)
-        chapter_chunks: list[tuple[Chapter, bool, list[str]]] = []
+        # Prepare context-aware segments and organic per-gap pauses across all selected chapters
+        # Each entry: (Chapter, list_of_text_segments, list_of_per_gap_pauses_ms)
+        chapter_chunks: list[tuple[Chapter, list[str], list[int]]] = []
         total_chunks = 0
         for ch in chapters:
             chapter_text = (
@@ -92,20 +96,28 @@ class AudiobookConverter:
             )
             if cfg.glossary:
                 chapter_text = apply_glossary(chapter_text, cfg.glossary)
-            body_segments = chunk_paragraphs(chapter_text, max_chars=engine.max_chars_per_chunk)
+            body_segments, body_pauses = plan_chapter_segments(
+                chapter_text,
+                max_chars=engine.max_chars_per_chunk,
+                paragraph_pause_ms=cfg.paragraph_pause_ms,
+                scene_break_pause_ms=cfg.scene_break_pause_ms,
+                pause_jitter=cfg.pause_jitter,
+                seed_key=f"{ch.index}:{ch.title}",
+            )
             if not body_segments:
                 continue
 
-            has_title_clip = False
             segments: list[str] = []
+            pauses: list[int] = []
             if cfg.announce_chapters and not chapter_text.lower().startswith(ch.title.lower()):
                 spoken_title = normalize_heading_for_speech(ch.title)
                 if spoken_title:
                     segments.append(spoken_title)
-                    has_title_clip = True
+                    pauses.append(cfg.title_pause_ms)
 
             segments.extend(body_segments)
-            chapter_chunks.append((ch, has_title_clip, segments))
+            pauses.extend(body_pauses)
+            chapter_chunks.append((ch, segments, pauses))
             total_chunks += len(segments)
 
         if total_chunks == 0:
@@ -152,7 +164,7 @@ class AudiobookConverter:
             chap_dir = Path(tmp_chap_dir)
             assembled_chapters: list[ChapterAudio] = []
 
-            for ch_idx, (ch, has_title_clip, chunks) in enumerate(chapter_chunks):
+            for ch_idx, (ch, chunks, pauses) in enumerate(chapter_chunks):
                 tasks = [synthesize_one(ch.title, chunk) for chunk in chunks]
                 chunk_paths = await asyncio.gather(*tasks)
 
@@ -162,8 +174,7 @@ class AudiobookConverter:
                     concat_audio_files,
                     list(chunk_paths),
                     chapter_wav,
-                    pause_ms=cfg.paragraph_pause_ms,
-                    pause_after_first_ms=cfg.title_pause_ms if has_title_clip else None,
+                    pauses_ms=pauses,
                     trailing_pause_ms=0 if is_last_chapter else cfg.chapter_pause_ms,
                 )
                 duration = await asyncio.to_thread(probe_duration_seconds, chapter_wav)
@@ -195,6 +206,8 @@ class AudiobookConverter:
                 cover_bytes=book.cover_bytes,
                 cover_ext=book.cover_ext,
                 normalize_audio=cfg.normalize_audio,
+                warm_mastering=cfg.warm_mastering,
+                ambience=cfg.ambience,
             )
 
         emit(

@@ -58,6 +58,7 @@ def concat_audio_files(
     *,
     pause_ms: int = 0,
     pause_after_first_ms: int | None = None,
+    pauses_ms: list[int] | None = None,
     trailing_pause_ms: int = 0,
 ) -> Path:
     """Concatenate audio files into a normalized 24kHz mono WAV with optional silence pauses.
@@ -65,8 +66,10 @@ def concat_audio_files(
     Args:
         inputs: Ordered list of audio files (any ffmpeg-supported format).
         output_path: Destination WAV path.
-        pause_ms: Silence inserted between consecutive clips (e.g. paragraph breaks).
+        pause_ms: Default silence inserted between consecutive clips (e.g. paragraph breaks).
         pause_after_first_ms: Optional distinct pause after the first clip (e.g. after a chapter title).
+        pauses_ms: Optional explicit per-gap pause durations (length `len(inputs) - 1`). Overrides
+            `pause_ms` and `pause_after_first_ms` when provided.
         trailing_pause_ms: Optional silence appended at the end (e.g. inter-chapter breath).
     """
     if not inputs:
@@ -108,7 +111,12 @@ def concat_audio_files(
         for idx, clip in enumerate(normalized):
             sequence.append(clip)
             if idx < len(normalized) - 1:
-                gap = pause_after_first_ms if (idx == 0 and pause_after_first_ms is not None) else pause_ms
+                if pauses_ms is not None and idx < len(pauses_ms):
+                    gap = pauses_ms[idx]
+                elif idx == 0 and pause_after_first_ms is not None:
+                    gap = pause_after_first_ms
+                else:
+                    gap = pause_ms
                 if gap > 0:
                     sequence.append(get_silence(gap))
 
@@ -168,6 +176,49 @@ def generate_ffmetadata(
     return "\n".join(lines)
 
 
+def _voice_filter_chain(normalize_audio: bool, warm_mastering: bool) -> str:
+    """Build the ffmpeg voice mastering filter chain (warmth + de-essing + compression + loudnorm)."""
+    filters: list[str] = []
+    if warm_mastering:
+        filters.extend(
+            [
+                "highpass=f=70",
+                # Subtle low-mid vocal warmth (SM7B proximity-effect feel)
+                "equalizer=f=180:width_type=o:width=1.2:g=2.2",
+                # Soften harsh digital presence
+                "equalizer=f=3200:width_type=o:width=1.5:g=-1.2",
+                # Gentle de-essing to tame sharp 's'/'sh' sibilance in headphones
+                "equalizer=f=6500:width_type=o:width=1.2:g=-3.0",
+                # Light glue compression for intimate, even narration
+                "acompressor=threshold=-20dB:ratio=2.0:attack=15:release=180",
+            ]
+        )
+    if normalize_audio:
+        filters.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+    return ",".join(filters)
+
+
+def _ambience_filter_expr(ambience: Literal["none", "room", "rain"], duration_seconds: float) -> str | None:
+    """Return a procedural ffmpeg anoisesrc filter chain for studio room tone or cozy rain."""
+    dur = max(0.5, duration_seconds + 0.5)
+    fade_out_start = max(0.0, duration_seconds - 1.5)
+
+    if ambience == "room":
+        # Whisper-quiet warm low-frequency studio floor (~ -55 dB) to remove sterile dead-air cuts
+        return f"anoisesrc=d={dur:.2f}:c=brown:r={_WORK_SAMPLE_RATE}:a=0.0018,lowpass=f=380,highpass=f=40"
+    if ambience == "rain":
+        # Soft rainy-evening window ambience (~ -30 dB) with gentle slow swell and fade in/out
+        fade_in_dur = min(1.2, duration_seconds / 3.0)
+        fade_out_dur = min(1.5, duration_seconds / 3.0)
+        return (
+            f"anoisesrc=d={dur:.2f}:c=pink:r={_WORK_SAMPLE_RATE}:a=0.016,"
+            "highpass=f=220,lowpass=f=3200,tremolo=f=0.18:d=0.25,"
+            f"afade=t=in:st=0:d={fade_in_dur:.2f},"
+            f"afade=t=out:st={fade_out_start:.2f}:d={fade_out_dur:.2f}"
+        )
+    return None
+
+
 def build_audiobook(
     *,
     chapters: list[ChapterAudio],
@@ -178,6 +229,8 @@ def build_audiobook(
     cover_bytes: bytes | None = None,
     cover_ext: str = ".jpg",
     normalize_audio: bool = True,
+    warm_mastering: bool = True,
+    ambience: Literal["none", "room", "rain"] = "room",
 ) -> tuple[Path, float]:
     """Assemble chapter audio files into a mastered .m4b (with chapters & cover) or .mp3."""
     if not chapters:
@@ -208,8 +261,23 @@ def build_audiobook(
             cover_path = tmp_dir / f"cover{ext}"
             cover_path.write_bytes(cover_bytes)
 
-        # Broadcast-standard EBU R128 loudness normalization (-16 LUFS) for smooth, consistent listening
-        audio_filter_args = ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"] if normalize_audio else []
+        voice_chain = _voice_filter_chain(
+            normalize_audio=normalize_audio,
+            warm_mastering=warm_mastering,
+        )
+        amb_expr = _ambience_filter_expr(ambience, total_duration)
+
+        if amb_expr is not None:
+            voice_node = f"[0:a]{voice_chain}[v]" if voice_chain else "[0:a]anull[v]"
+            filter_complex = (
+                f"{voice_node};{amb_expr}[amb];"
+                "[v][amb]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+            )
+            audio_map = "[aout]"
+            audio_filter_args = ["-filter_complex", filter_complex]
+        else:
+            audio_map = "0:a"
+            audio_filter_args = ["-af", voice_chain] if voice_chain else []
 
         if output_format == "m4b":
             args = [
@@ -222,15 +290,15 @@ def build_audiobook(
                 args.extend(["-i", str(cover_path)])
                 args.extend(
                     [
+                        *audio_filter_args,
                         "-map",
-                        "0:a",
+                        audio_map,
                         "-map",
                         "2:v",
                         "-map_metadata",
                         "1",
                         "-map_chapters",
                         "1",
-                        *audio_filter_args,
                         "-c:a",
                         "aac",
                         "-b:a",
@@ -244,13 +312,13 @@ def build_audiobook(
             else:
                 args.extend(
                     [
+                        *audio_filter_args,
                         "-map",
-                        "0:a",
+                        audio_map,
                         "-map_metadata",
                         "1",
                         "-map_chapters",
                         "1",
-                        *audio_filter_args,
                         "-c:a",
                         "aac",
                         "-b:a",
@@ -265,11 +333,11 @@ def build_audiobook(
                 str(master_wav),
                 "-i",
                 str(meta_path),
+                *audio_filter_args,
                 "-map",
-                "0:a",
+                audio_map,
                 "-map_metadata",
                 "1",
-                *audio_filter_args,
                 "-c:a",
                 "libmp3lame",
                 "-b:a",

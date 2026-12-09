@@ -231,6 +231,14 @@
           <input id="speedInput" type="number" step="0.02" min="0.5" max="2.0" value="0.94" />
         </div>
         <div>
+          <label for="ambienceSelect">Cozy Ambience</label>
+          <select id="ambienceSelect">
+            <option value="room" selected>Studio Room Tone (whisper-quiet)</option>
+            <option value="rain">Rainy Evening (soft procedural rain)</option>
+            <option value="none">Pure Digital Silence</option>
+          </select>
+        </div>
+        <div>
           <label for="formatSelect">Output Format</label>
           <select id="formatSelect">
             <option value="m4b">M4B (Chapters + Cover Art)</option>
@@ -238,6 +246,11 @@
           </select>
         </div>
       </div>
+
+      <label class="checkbox-line">
+        <input id="warmMasterCheck" type="checkbox" checked />
+        <span><strong>Warm studio mastering &amp; de-essing:</strong> Soften harsh "s" sibilance, add gentle low-mid vocal warmth, and smooth volume for cozy headphone listening.</span>
+      </label>
 
       <label class="checkbox-line">
         <input id="llmCleanCheck" type="checkbox" />
@@ -395,7 +408,10 @@
             paragraph_pause_ms: (CADENCE_PRESETS[cadenceSelect.value] || CADENCE_PRESETS.balanced).paragraph_pause_ms,
             title_pause_ms: (CADENCE_PRESETS[cadenceSelect.value] || CADENCE_PRESETS.balanced).title_pause_ms,
             chapter_pause_ms: (CADENCE_PRESETS[cadenceSelect.value] || CADENCE_PRESETS.balanced).chapter_pause_ms,
+            pause_jitter: 0.15,
             normalize_audio: true,
+            warm_mastering: document.getElementById("warmMasterCheck").checked,
+            ambience: document.getElementById("ambienceSelect").value,
             output_format: document.getElementById("formatSelect").value,
             chapters: selected.join(","),
             llm_clean: document.getElementById("llmCleanCheck").checked,

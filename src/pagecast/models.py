@@ -71,8 +71,12 @@ class ConversionConfig:
     announce_chapters: bool = True
     paragraph_pause_ms: int = 500
     title_pause_ms: int = 1200
+    scene_break_pause_ms: int = 2000
     chapter_pause_ms: int = 1800
+    pause_jitter: float = 0.15
     normalize_audio: bool = True
+    warm_mastering: bool = True
+    ambience: Literal["none", "room", "rain"] = "room"
     llm_clean: bool = False
     llm_model: str | None = None
     llm_base_url: str | None = None

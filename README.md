@@ -24,8 +24,9 @@ Most hobby PDF/EPUB-to-audio scripts dump raw text into a single TTS call and ou
   - `kokoro` (**Kokoro-ONNX**): Fast, local CPU-friendly neural TTS (100% offline, zero API cost; optional extra).
   - `openai` (**OpenAI TTS**): Commercial API adapter (`tts-1` / `tts-1-hd` / `gpt-4o-mini-tts`; optional extra).
   - `mock`: Deterministic synthetic tone generator for fast, offline CI testing.
-- **True `.m4b` Audiobook Packaging**
+- **True `.m4b` Audiobook Packaging & Cozy Mastering**
   - Concatenates chapter audio via `ffmpeg` (automatically falling back to `imageio-ffmpeg` if system `ffmpeg` is not installed), writes standard `FFMETADATA1` chapter markers, embeds title/author tags, and attaches book cover art.
+  - Applies warm studio EQ (low-mid warmth + gentle 6.5 kHz de-essing + light compression), EBU R128 `-16 LUFS` loudness normalization, smart dialogue/scene-break pacing with deterministic `±15%` organic pause jitter, and optional procedural ambience (`room` studio floor or `rain` evening bed).
 - **Resumable Chunk Caching**
   - Caches synthesized chunks by content hash (`sha256` of engine + voice + speed + text), so interrupted long-book conversions resume cleanly without re-synthesizing completed chapters.
 - **CLI + Web UI**

@@ -58,6 +58,7 @@ async def test_build_m4b_and_mp3_with_ffmpeg(tmp_path: Path) -> None:
         title="Test Book",
         author="Test Author",
         output_format="mp3",
+        ambience="rain",
     )
     assert mp3_out.exists() and mp3_out.stat().st_size > 1000
     assert mp3_dur > 0.2
@@ -84,3 +85,11 @@ async def test_concat_inserts_calibrated_silence_pauses(tmp_path: Path) -> None:
 
     sil = generate_silence_wav(600, tmp_path / "sil.wav")
     assert 0.55 <= probe_duration_seconds(sil) <= 0.65
+
+    # Explicit per-gap pauses_ms (e.g. jittered dialogue/scene-break pauses)
+    varied = concat_audio_files(
+        [c1, c2, c3],
+        tmp_path / "varied.wav",
+        pauses_ms=[320, 1450],
+    )
+    assert probe_duration_seconds(varied) >= raw_total + 1.65

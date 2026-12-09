@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import random
 import re
 import tomllib
 import unicodedata
@@ -98,25 +100,37 @@ def clean_text(raw_text: str) -> str:
     text = text.translate(_CHAR_REPLACEMENTS)
     text = _HYPHEN_LINEBREAK_RE.sub(r"\1\2", text)
 
-    # Collapse single line breaks inside paragraphs while preserving paragraph breaks
-    # and dropping decorative divider lines (---, ***, ===)
-    paragraphs: list[str] = []
+    # Collapse single line breaks inside paragraphs while preserving paragraph breaks (\n\n)
+    # and converting decorative divider lines (---, ***, ===) into scene breaks (\n\n\n).
+    pieces: list[str] = []
+    pending_scene_break = False
+
     for block in re.split(r"\n\s*\n", text):
-        lines = []
+        lines: list[str] = []
+        block_had_divider = False
         for raw_line in block.split("\n"):
             if _DIVIDER_LINE_RE.match(raw_line):
+                block_had_divider = True
                 continue
             normalized = _INLINE_WHITESPACE_RE.sub(" ", raw_line).strip()
             if normalized:
                 lines.append(normalized)
+
         joined = " ".join(lines)
         joined = strip_speech_noise(joined)
         joined = _INLINE_WHITESPACE_RE.sub(" ", joined).strip()
-        if joined:
-            paragraphs.append(joined)
 
-    cleaned = "\n\n".join(paragraphs)
-    return _MULTI_NEWLINE_RE.sub("\n\n", cleaned).strip()
+        if not joined:
+            if block_had_divider and pieces:
+                pending_scene_break = True
+            continue
+
+        if pieces:
+            pieces.append("\n\n\n" if pending_scene_break else "\n\n")
+        pieces.append(joined)
+        pending_scene_break = block_had_divider
+
+    return "".join(pieces).strip()
 
 
 def _split_long_sentence(sentence: str, max_chars: int) -> list[str]:
@@ -175,6 +189,81 @@ def normalize_heading_for_speech(heading: str) -> str:
     if len(letters) >= 4 and all(c.isupper() for c in letters):
         return stripped.title()
     return stripped
+
+
+def _is_dialogue_line(text: str) -> bool:
+    """Return True for short spoken-dialogue lines that benefit from a snappier conversational beat."""
+    stripped = text.strip()
+    return len(stripped) <= 180 and stripped.startswith(('"', "'", "“", "‘"))
+
+
+def _jitter_ms(base_ms: int, jitter: float, rng: random.Random, min_ms: int = 120) -> int:
+    """Apply deterministic organic jitter (±jitter) around `base_ms` to avoid robotic metronomic gaps."""
+    if base_ms <= 0:
+        return 0
+    if jitter <= 0.0:
+        return base_ms
+    clamped = min(0.4, max(0.0, jitter))
+    factor = rng.uniform(1.0 - clamped, 1.0 + clamped)
+    return max(min_ms, int(round(base_ms * factor)))
+
+
+def plan_chapter_segments(
+    text: str,
+    *,
+    max_chars: int = 1800,
+    paragraph_pause_ms: int = 500,
+    scene_break_pause_ms: int = 2000,
+    pause_jitter: float = 0.15,
+    seed_key: str = "",
+) -> tuple[list[str], list[int]]:
+    """Split chapter prose into segments and compute organic, context-aware inter-segment pauses.
+
+    - Scene breaks (`\\n\\n\\n`, preserved from `---` / `* * *`) get a reflective `scene_break_pause_ms`.
+    - Short back-and-forth dialogue lines get a tighter (~0.58x) conversational beat.
+    - Sub-splits inside an overly long paragraph get a subtle (~0.35x) mid-paragraph breath.
+    - Every pause receives deterministic organic jitter (`±pause_jitter`) so pacing feels human.
+    """
+    cleaned = clean_text(text)
+    if not cleaned:
+        return [], []
+
+    seed_bytes = hashlib.sha256(f"{seed_key}|{cleaned[:120]}".encode()).digest()
+    rng = random.Random(int.from_bytes(seed_bytes[:8], "big"))
+
+    segments: list[str] = []
+    pauses_ms: list[int] = []
+
+    scenes = [s.strip() for s in cleaned.split("\n\n\n") if s.strip()]
+    for scene_idx, scene in enumerate(scenes):
+        paragraphs = [p.strip() for p in scene.split("\n\n") if p.strip()]
+        for para_idx, para in enumerate(paragraphs):
+            sub_chunks = chunk_paragraphs(para, max_chars=max_chars)
+            for sub_idx, chunk in enumerate(sub_chunks):
+                if segments:
+                    if sub_idx > 0:
+                        # Subtle mid-paragraph breath when a long paragraph was sub-split
+                        base = int(round(paragraph_pause_ms * 0.35))
+                    elif para_idx == 0 and scene_idx > 0:
+                        # Full reflective pause across a scene break
+                        base = scene_break_pause_ms
+                    else:
+                        prev_text = segments[-1]
+                        if _is_dialogue_line(prev_text) and _is_dialogue_line(chunk):
+                            # Tighter conversational beat between dialogue exchanges
+                            base = int(round(paragraph_pause_ms * 0.58))
+                        elif len(prev_text) > 360:
+                            # Slightly fuller breath after a long dense paragraph
+                            base = int(round(paragraph_pause_ms * 1.1))
+                        elif len(prev_text) < 90:
+                            base = int(round(paragraph_pause_ms * 0.85))
+                        else:
+                            base = paragraph_pause_ms
+
+                    pauses_ms.append(_jitter_ms(base, pause_jitter, rng))
+                segments.append(chunk)
+
+    return segments, pauses_ms
 
 
 def chunk_paragraphs(text: str, max_chars: int = 1800) -> list[str]:

@@ -13,6 +13,7 @@ from pagecast.ingestion.cleaner import (
     load_glossary,
     normalize_heading_for_speech,
     parse_chapter_selection,
+    plan_chapter_segments,
 )
 
 
@@ -88,6 +89,39 @@ def test_pronunciation_glossary_load_and_apply(tmp_path: Path) -> None:
     assert "query sequel databases" in spoken
     # Whole-word boundary prevents corrupting 'MySQL'
     assert "MySQL" in spoken
+
+
+def test_plan_chapter_segments_scene_breaks_dialogue_and_jitter() -> None:
+    raw = (
+        '"Wait," Clara whispered.\n\n'
+        '"Did you hear that?" asked Leo.\n\n'
+        "The lantern flickered in the cold harbor wind as they watched the fog roll across the pier.\n\n"
+        "* * *\n\n"
+        "Hours later, the sun rose over a calm sea."
+    )
+    segs, pauses = plan_chapter_segments(
+        raw,
+        paragraph_pause_ms=600,
+        scene_break_pause_ms=2000,
+        pause_jitter=0.15,
+        seed_key="ch1",
+    )
+    assert len(segs) == 4
+    assert len(pauses) == 3
+    # Dialogue-to-dialogue beat should be tighter than a normal paragraph pause
+    assert pauses[0] < 450
+    # Scene break (* * *) should get a long reflective pause (~2000ms ±15%)
+    assert 1650 <= pauses[2] <= 2350
+
+    # Deterministic: same seed produces exact same organic pauses
+    _, pauses_repeat = plan_chapter_segments(
+        raw,
+        paragraph_pause_ms=600,
+        scene_break_pause_ms=2000,
+        pause_jitter=0.15,
+        seed_key="ch1",
+    )
+    assert pauses == pauses_repeat
 
 
 def test_chunk_text_respects_max_chars_and_sentences() -> None:

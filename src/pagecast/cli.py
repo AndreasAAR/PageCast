@@ -121,8 +121,20 @@ def convert(
     chapter_pause: int = typer.Option(
         1800, "--chapter-pause", min=0, max=5000, help="Pause between chapters in milliseconds."
     ),
+    pause_jitter: float = typer.Option(
+        0.15, "--pause-jitter", min=0.0, max=0.4, help="Organic ±jitter ratio on pause lengths (0 = fixed)."
+    ),
     no_normalize: bool = typer.Option(
         False, "--no-normalize", help="Disable EBU R128 broadcast loudness normalization (-16 LUFS)."
+    ),
+    no_warm_mastering: bool = typer.Option(
+        False, "--no-warm-mastering", help="Disable warm studio EQ, de-essing, and light compression."
+    ),
+    ambience: Literal["none", "room", "rain"] = typer.Option(
+        "room",
+        "--ambience",
+        "-a",
+        help="Background ambience bed: 'room' (subtle studio floor), 'rain' (cozy rain), or 'none'.",
     ),
     glossary: Path | None = typer.Option(
         None, "--glossary", "-g", exists=True, readable=True, help="TOML pronunciation glossary file."
@@ -172,7 +184,10 @@ def convert(
         announce_chapters=not no_announce,
         paragraph_pause_ms=paragraph_pause,
         chapter_pause_ms=chapter_pause,
+        pause_jitter=pause_jitter,
         normalize_audio=not no_normalize,
+        warm_mastering=not no_warm_mastering,
+        ambience=ambience,
         glossary=glossary_map,
         llm_clean=llm_clean,
         llm_model=llm_model,
@@ -231,6 +246,9 @@ def demo(
         None, "--voice", "-v", help="Voice ID (uses engine default if omitted)."
     ),
     fmt: Literal["m4b", "mp3"] = typer.Option("m4b", "--format", "-f", help="Output format: m4b or mp3."),
+    ambience: Literal["none", "room", "rain"] = typer.Option(
+        "room", "--ambience", "-a", help="Background ambience: room, rain, or none."
+    ),
 ) -> None:
     """Run a 1-command public-domain demo using an excerpt from H. G. Wells' *The Time Machine* (1895)."""
     demo_epub = output.parent / ".demo_time_machine.epub"
@@ -245,6 +263,7 @@ def demo(
         paragraph_pause_ms=650,
         title_pause_ms=1400,
         chapter_pause_ms=2200,
+        ambience=ambience,
     )
     try:
         result = asyncio.run(AudiobookConverter().convert(demo_epub, output, cfg))

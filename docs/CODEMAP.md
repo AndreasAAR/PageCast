@@ -7,7 +7,7 @@
   - `base.py` — `BookParser` protocol.
   - `epub.py` — `EpubParser` (spine parsing, HTML cleaning, cover extraction).
   - `pdf.py` — `PdfParser` (PyMuPDF extraction, repeated header/footer filtering, TOC-based chapters).
-  - `cleaner.py` — `clean_text()`, `shorten_url_for_speech()`, `contains_math_or_formula()`, `chunk_text()`, `parse_chapter_selection()`.
+  - `cleaner.py` — `clean_text()`, `shorten_url_for_speech()`, `contains_math_or_formula()`, `apply_glossary()`, `plan_chapter_segments()` (dialogue/scene-break pacing + jitter), `chunk_text()`, `parse_chapter_selection()`.
   - `llm_cleaner.py` — `SelectiveLLMCleaner`, `OpenAICompatibleRewriter` (Ollama/OpenAI), `MockRewriter`.
   - `__init__.py` — `ingest_book()` format router.
 - `src/pagecast/tts/`
