@@ -63,20 +63,20 @@ class ConversionConfig:
 
     engine: str = "edge"
     voice: str | None = None
-    speed: float = 1.0
+    speed: float = 0.94
     output_format: Literal["m4b", "mp3"] = "m4b"
     chapter_indices: list[int] | None = None  # 1-based; None = all chapters
     cache_dir: Path | None = None
     max_concurrency: int = 3
     announce_chapters: bool = True
-    paragraph_pause_ms: int = 500
-    title_pause_ms: int = 1200
+    paragraph_pause_ms: int = 650
+    title_pause_ms: int = 1400
     scene_break_pause_ms: int = 2000
-    chapter_pause_ms: int = 1800
+    chapter_pause_ms: int = 2200
     pause_jitter: float = 0.15
     normalize_audio: bool = True
     warm_mastering: bool = True
-    ambience: Literal["none", "room", "rain"] = "room"
+    ambience: Literal["none", "room", "rain"] = "rain"
     llm_clean: bool = False
     llm_model: str | None = None
     llm_base_url: str | None = None

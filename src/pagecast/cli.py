@@ -107,7 +107,7 @@ def convert(
     voice: str | None = typer.Option(
         None, "--voice", "-v", help="Voice ID (uses engine default if omitted)."
     ),
-    speed: float = typer.Option(1.0, "--speed", "-s", min=0.5, max=2.0, help="Narration speed multiplier."),
+    speed: float = typer.Option(0.94, "--speed", "-s", min=0.5, max=2.0, help="Narration speed multiplier."),
     fmt: Literal["m4b", "mp3"] = typer.Option("m4b", "--format", "-f", help="Output format: m4b or mp3."),
     chapters: str | None = typer.Option(
         None, "--chapters", "-c", help="1-based chapter selection, e.g. '1-3,5' (default: all)."
@@ -116,10 +116,10 @@ def convert(
     concurrency: int = typer.Option(3, "--concurrency", min=1, max=10, help="Parallel TTS chunk requests."),
     no_announce: bool = typer.Option(False, "--no-announce", help="Do not read chapter titles aloud."),
     paragraph_pause: int = typer.Option(
-        500, "--paragraph-pause", min=0, max=3000, help="Pause between paragraphs in milliseconds."
+        650, "--paragraph-pause", min=0, max=3000, help="Pause between paragraphs in milliseconds."
     ),
     chapter_pause: int = typer.Option(
-        1800, "--chapter-pause", min=0, max=5000, help="Pause between chapters in milliseconds."
+        2200, "--chapter-pause", min=0, max=5000, help="Pause between chapters in milliseconds."
     ),
     pause_jitter: float = typer.Option(
         0.15, "--pause-jitter", min=0.0, max=0.4, help="Organic ±jitter ratio on pause lengths (0 = fixed)."
@@ -131,10 +131,10 @@ def convert(
         False, "--no-warm-mastering", help="Disable warm studio EQ, de-essing, and light compression."
     ),
     ambience: Literal["none", "room", "rain"] = typer.Option(
-        "room",
+        "rain",
         "--ambience",
         "-a",
-        help="Background ambience bed: 'room' (subtle studio floor), 'rain' (cozy rain), or 'none'.",
+        help="Background ambience bed: 'rain' (cozy rain), 'room' (subtle studio floor), or 'none'.",
     ),
     glossary: Path | None = typer.Option(
         None, "--glossary", "-g", exists=True, readable=True, help="TOML pronunciation glossary file."
@@ -247,7 +247,7 @@ def demo(
     ),
     fmt: Literal["m4b", "mp3"] = typer.Option("m4b", "--format", "-f", help="Output format: m4b or mp3."),
     ambience: Literal["none", "room", "rain"] = typer.Option(
-        "room", "--ambience", "-a", help="Background ambience: room, rain, or none."
+        "rain", "--ambience", "-a", help="Background ambience: rain, room, or none."
     ),
 ) -> None:
     """Run a 1-command public-domain demo using an excerpt from H. G. Wells' *The Time Machine* (1895)."""

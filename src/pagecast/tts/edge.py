@@ -21,7 +21,7 @@ class EdgeTTSEngine:
     """Free neural TTS backed by Microsoft Edge's online speech service."""
 
     name = "edge"
-    default_voice = "en-US-AndrewMultilingualNeural"
+    default_voice = "en-HK-YanNeural"
     max_chars_per_chunk = 2200
     audio_extension = ".mp3"
 
