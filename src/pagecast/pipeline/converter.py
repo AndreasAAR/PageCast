@@ -60,7 +60,7 @@ class AudiobookConverter:
                 on_progress(event)
 
         emit(ProgressEvent(stage="ingesting", message=f"Parsing {src.name}..."))
-        book: Book = await asyncio.to_thread(ingest_book, src)
+        book: Book = await asyncio.to_thread(ingest_book, src, skip_code=cfg.skip_code)
 
         # Filter chapters if a subset was requested
         chapters: list[Chapter] = book.chapters

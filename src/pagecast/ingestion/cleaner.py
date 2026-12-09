@@ -45,6 +45,20 @@ _CITATION_BRACKET_RE = re.compile(r"\s*\[\s*\d+(?:\s*[-–—,]\s*\d+)*\s*\]")
 # Decorative divider lines: ---, ***, ===, ___, * * *
 _DIVIDER_LINE_RE = re.compile(r"^\s*(?:[-=_*•·~]\s*){3,}$")
 
+# Code-block detection for technical books (fenced blocks & code-dense lines)
+CODE_OMITTED_CUE = "Code example omitted."
+_FENCED_CODE_RE = re.compile(r"```[\s\S]*?```")
+_CODE_LINE_HINT_RE = re.compile(
+    r"^\s*(?:"
+    r"(?:def|class|async\s+def|import|from\s+\w+\s+import|return|elif|except|try:|finally:)\b"
+    r"|(?:function|const|let|var|export|interface|type|public|private|static|void)\s+\w+"
+    r"|(?:SELECT|INSERT\s+INTO|UPDATE|DELETE\s+FROM|CREATE\s+TABLE|ALTER\s+TABLE)\b"
+    r"|(?:#include|#!/|\$\s+\w+)"
+    r"|[{}\[\]();]\s*$"
+    r")"
+)
+_CODE_SYNTAX_CHARS_RE = re.compile(r"[{};=<>()\[\]|\\`]")
+
 # Formula / math detection heuristics for selective LLM escalation
 _LATEX_RE = re.compile(
     r"(?:\$\$?.+?\$\$?|\\(?:frac|sum|int|sqrt|prod|lim|log|sin|cos|tan|alpha|beta|gamma|delta|"
@@ -90,7 +104,56 @@ def contains_math_or_formula(text: str) -> bool:
     return bool(_LATEX_RE.search(text) or _UNICODE_MATH_RE.search(text) or _EQUATION_RE.search(text))
 
 
-def clean_text(raw_text: str) -> str:
+def _looks_like_code_line(line: str) -> bool:
+    """Heuristic check for a standalone line of source code when font metadata is unavailable."""
+    stripped = line.strip()
+    if not stripped or stripped == CODE_OMITTED_CUE:
+        return False
+    if _CODE_LINE_HINT_RE.search(stripped):
+        return True
+    # High density of code punctuation ({ } ; => :: () []) on a relatively short line
+    if len(stripped) <= 120:
+        syntax_hits = len(_CODE_SYNTAX_CHARS_RE.findall(stripped))
+        if syntax_hits >= 4 and (syntax_hits / max(1, len(stripped))) >= 0.08:
+            return True
+    return False
+
+
+def strip_code_blocks(text: str, cue: str = CODE_OMITTED_CUE) -> str:
+    """Replace fenced and multi-line code listings with a brief spoken cue (deduplicated)."""
+    if not text:
+        return text
+
+    text = _FENCED_CODE_RE.sub(f"\n\n{cue}\n\n", text)
+
+    out_lines: list[str] = []
+    code_run: list[str] = []
+
+    def flush_code_run() -> None:
+        if len(code_run) >= 2:
+            if not out_lines or out_lines[-1] != cue:
+                out_lines.append("")
+                out_lines.append(cue)
+                out_lines.append("")
+        elif code_run:
+            out_lines.extend(code_run)
+        code_run.clear()
+
+    for line in text.splitlines():
+        if _looks_like_code_line(line):
+            code_run.append(line)
+        else:
+            flush_code_run()
+            # Deduplicate consecutive omitted cues
+            if line.strip() == cue and out_lines and out_lines[-1].strip() == cue:
+                continue
+            out_lines.append(line)
+
+    flush_code_run()
+    return "\n".join(out_lines)
+
+
+def clean_text(raw_text: str, *, skip_code: bool = True) -> str:
     """Normalize extracted prose for smooth neural TTS narration."""
     if not raw_text:
         return ""
@@ -98,6 +161,8 @@ def clean_text(raw_text: str) -> str:
     text = unicodedata.normalize("NFKC", raw_text)
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     text = text.translate(_CHAR_REPLACEMENTS)
+    if skip_code:
+        text = strip_code_blocks(text)
     text = _HYPHEN_LINEBREAK_RE.sub(r"\1\2", text)
 
     # Collapse single line breaks inside paragraphs while preserving paragraph breaks (\n\n)

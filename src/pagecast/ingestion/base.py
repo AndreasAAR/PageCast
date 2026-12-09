@@ -11,6 +11,6 @@ from pagecast.models import Book
 class BookParser(Protocol):
     """Extracts structured chapters and metadata from an ebook file."""
 
-    def parse(self, path: Path) -> Book:
+    def parse(self, path: Path, *, skip_code: bool = True) -> Book:
         """Parse the given file into a Book with ordered chapters."""
         ...

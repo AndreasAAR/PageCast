@@ -248,6 +248,11 @@
       </div>
 
       <label class="checkbox-line">
+        <input id="skipCodeCheck" type="checkbox" checked />
+        <span><strong>Skip code blocks (great for tech books):</strong> Replace multi-line code listings (&lt;pre&gt;, monospace PDF blocks, fenced code) with a brief "Code example omitted." cue while keeping inline terms.</span>
+      </label>
+
+      <label class="checkbox-line">
         <input id="warmMasterCheck" type="checkbox" checked />
         <span><strong>Warm studio mastering &amp; de-essing:</strong> Soften harsh "s" sibilance, add gentle low-mid vocal warmth, and smooth volume for cozy headphone listening.</span>
       </label>
@@ -412,6 +417,7 @@
             normalize_audio: true,
             warm_mastering: document.getElementById("warmMasterCheck").checked,
             ambience: document.getElementById("ambienceSelect").value,
+            skip_code: document.getElementById("skipCodeCheck").checked,
             output_format: document.getElementById("formatSelect").value,
             chapters: selected.join(","),
             llm_clean: document.getElementById("llmCleanCheck").checked,

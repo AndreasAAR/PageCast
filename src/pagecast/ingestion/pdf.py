@@ -8,8 +8,73 @@ from pathlib import Path
 import pymupdf
 
 from pagecast.exceptions import IngestionError
-from pagecast.ingestion.cleaner import clean_text
+from pagecast.ingestion.cleaner import CODE_OMITTED_CUE, clean_text
 from pagecast.models import Book, Chapter
+
+_MONOSPACE_FONT_TOKENS = (
+    "mono",
+    "courier",
+    "consolas",
+    "menlo",
+    "inconsolata",
+    "fira",
+    "jetbrains",
+    "sourcecode",
+    "typewriter",
+    "fixed",
+    "cmtt",
+    "lucideconsole",
+    "lucidaconsole",
+    "andale",
+    "hack",
+)
+
+
+def _is_monospace_font(font_name: str) -> bool:
+    low = font_name.lower().replace(" ", "").replace("-", "")
+    return any(tok in low for tok in _MONOSPACE_FONT_TOKENS)
+
+
+def _extract_page_lines(page: pymupdf.Page, *, skip_code: bool) -> list[str]:
+    """Extract text lines from a PDF page, collapsing monospace code blocks when skip_code=True."""
+    if not skip_code:
+        return [ln for ln in page.get_text("text").splitlines() if ln.strip()]
+
+    raw_dict = page.get_text("dict")
+    extracted: list[str] = []
+    mono_run: list[str] = []
+
+    def flush_mono_run() -> None:
+        if len(mono_run) >= 2:
+            if not extracted or extracted[-1] != CODE_OMITTED_CUE:
+                extracted.append(CODE_OMITTED_CUE)
+        elif mono_run:
+            extracted.extend(mono_run)
+        mono_run.clear()
+
+    for block in raw_dict.get("blocks", []):
+        if block.get("type") != 0:  # 0 = text block
+            continue
+        for line in block.get("lines", []):
+            spans = line.get("spans", [])
+            line_text = "".join(s.get("text", "") for s in spans).strip()
+            if not line_text:
+                continue
+
+            total_chars = sum(len(s.get("text", "").strip()) for s in spans)
+            mono_chars = sum(
+                len(s.get("text", "").strip()) for s in spans if _is_monospace_font(s.get("font", ""))
+            )
+            is_mono_line = total_chars > 0 and (mono_chars / total_chars) >= 0.75
+
+            if is_mono_line:
+                mono_run.append(line_text)
+            else:
+                flush_mono_run()
+                extracted.append(line_text)
+
+    flush_mono_run()
+    return extracted
 
 
 def _detect_repeated_margin_lines(page_lines: list[list[str]], min_ratio: float = 0.4) -> set[str]:
@@ -50,7 +115,7 @@ class PdfParser:
     fallback_pages_per_chapter: int = 10
     min_chapter_words: int = 15
 
-    def parse(self, path: Path) -> Book:
+    def parse(self, path: Path, *, skip_code: bool = True) -> Book:
         try:
             doc = pymupdf.open(str(path))
         except Exception as exc:
@@ -64,11 +129,7 @@ class PdfParser:
             title = (meta.get("title") or "").strip() or path.stem
             author = (meta.get("author") or "").strip() or "Unknown Author"
 
-            raw_page_lines: list[list[str]] = []
-            for page in doc:
-                text = page.get_text("text")
-                lines = [ln for ln in text.splitlines() if ln.strip()]
-                raw_page_lines.append(lines)
+            raw_page_lines: list[list[str]] = [_extract_page_lines(page, skip_code=skip_code) for page in doc]
 
             repeated = _detect_repeated_margin_lines(raw_page_lines)
             page_texts = [_strip_page_artifacts(lines, repeated) for lines in raw_page_lines]
@@ -84,7 +145,7 @@ class PdfParser:
                     if end_page < start_page:
                         end_page = start_page
                     joined = "\n\n".join(page_texts[start_page - 1 : end_page])
-                    cleaned = clean_text(joined)
+                    cleaned = clean_text(joined, skip_code=skip_code)
                     if len(cleaned.split()) >= self.min_chapter_words:
                         chapters.append(
                             Chapter(
@@ -99,7 +160,7 @@ class PdfParser:
                 for start in range(0, doc.page_count, step):
                     end = min(start + step, doc.page_count)
                     joined = "\n\n".join(page_texts[start:end])
-                    cleaned = clean_text(joined)
+                    cleaned = clean_text(joined, skip_code=skip_code)
                     if len(cleaned.split()) >= self.min_chapter_words:
                         label = f"Pages {start + 1}–{end}" if doc.page_count > step else title
                         chapters.append(Chapter(index=len(chapters) + 1, title=label, text=cleaned))

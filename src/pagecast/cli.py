@@ -139,6 +139,11 @@ def convert(
     glossary: Path | None = typer.Option(
         None, "--glossary", "-g", exists=True, readable=True, help="TOML pronunciation glossary file."
     ),
+    keep_code: bool = typer.Option(
+        False,
+        "--keep-code",
+        help="Read code blocks aloud instead of replacing them with 'Code example omitted.'",
+    ),
     llm_clean: bool = typer.Option(
         False,
         "--llm-clean",
@@ -188,6 +193,7 @@ def convert(
         normalize_audio=not no_normalize,
         warm_mastering=not no_warm_mastering,
         ambience=ambience,
+        skip_code=not keep_code,
         glossary=glossary_map,
         llm_clean=llm_clean,
         llm_model=llm_model,

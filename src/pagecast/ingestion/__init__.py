@@ -24,7 +24,7 @@ _PARSERS: dict[str, type[BookParser]] = {
 SUPPORTED_EXTENSIONS = tuple(_PARSERS.keys())
 
 
-def ingest_book(path: str | Path) -> Book:
+def ingest_book(path: str | Path, *, skip_code: bool = True) -> Book:
     """Parse an EPUB or PDF file into a normalized Book object."""
     book_path = Path(path)
     if not book_path.exists():
@@ -37,7 +37,7 @@ def ingest_book(path: str | Path) -> Book:
             f"Unsupported file format '{ext}'. Supported formats: {', '.join(SUPPORTED_EXTENSIONS)}"
         )
 
-    return parser_cls().parse(book_path)
+    return parser_cls().parse(book_path, skip_code=skip_code)
 
 
 __all__ = [

@@ -124,6 +124,31 @@ def test_plan_chapter_segments_scene_breaks_dialogue_and_jitter() -> None:
     assert pauses == pauses_repeat
 
 
+def test_strip_code_blocks_fenced_and_multiline() -> None:
+    raw = (
+        "Here is how you cache responses in Python.\n\n"
+        "```python\n"
+        "import functools\n"
+        "@functools.lru_cache(maxsize=128)\n"
+        "def fetch(key: str) -> str:\n"
+        "    return key.upper()\n"
+        "```\n\n"
+        "Notice how clean the decorator is.\n\n"
+        "def second_example(x):\n"
+        "    return x * 2\n\n"
+        "And normal prose continues smoothly."
+    )
+    cleaned = clean_text(raw, skip_code=True)
+    assert "Code example omitted." in cleaned
+    assert "lru_cache" not in cleaned
+    assert "second_example" not in cleaned
+    assert "Here is how you cache responses in Python." in cleaned
+    assert "And normal prose continues smoothly." in cleaned
+
+    kept = clean_text(raw, skip_code=False)
+    assert "second_example" in kept
+
+
 def test_chunk_text_respects_max_chars_and_sentences() -> None:
     text = (
         "First sentence is short. "

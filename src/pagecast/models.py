@@ -77,6 +77,7 @@ class ConversionConfig:
     normalize_audio: bool = True
     warm_mastering: bool = True
     ambience: Literal["none", "room", "rain"] = "rain"
+    skip_code: bool = True
     llm_clean: bool = False
     llm_model: str | None = None
     llm_base_url: str | None = None

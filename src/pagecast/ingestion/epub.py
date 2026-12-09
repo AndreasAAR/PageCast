@@ -10,7 +10,7 @@ from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 from ebooklib import epub
 
 from pagecast.exceptions import IngestionError
-from pagecast.ingestion.cleaner import clean_text
+from pagecast.ingestion.cleaner import CODE_OMITTED_CUE, clean_text
 from pagecast.models import Book, Chapter
 
 # Skip boilerplate front/back matter sections that make poor audio chapters
@@ -57,7 +57,7 @@ class EpubParser:
 
     min_chapter_words: int = 15
 
-    def parse(self, path: Path) -> Book:
+    def parse(self, path: Path, *, skip_code: bool = True) -> Book:
         try:
             raw_book = epub.read_epub(str(path), options={"ignore_ncx": True})
         except Exception as exc:
@@ -95,12 +95,21 @@ class EpubParser:
             for tag in soup(["script", "style", "nav", "sup"]):
                 tag.decompose()
 
+            # Replace block-level code listings (<pre> or multi-line <code>) with a brief spoken cue
+            if skip_code:
+                for pre in soup.find_all("pre"):
+                    pre.replace_with(f"\n\n{CODE_OMITTED_CUE}\n\n")
+                for code_tag in soup.find_all("code"):
+                    code_text = code_tag.get_text()
+                    if "\n" in code_text or len(code_text) > 120:
+                        code_tag.replace_with(f"\n\n{CODE_OMITTED_CUE}\n\n")
+
             chapter_title = _extract_title_from_soup(soup, f"Chapter {len(chapters) + 1}")
             if chapter_title.lower().strip() in _SKIP_TITLE_KEYWORDS:
                 continue
 
             raw_text = soup.get_text(separator="\n")
-            cleaned = clean_text(raw_text)
+            cleaned = clean_text(raw_text, skip_code=skip_code)
             if len(cleaned.split()) < self.min_chapter_words:
                 continue
 
