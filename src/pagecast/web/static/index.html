@@ -437,26 +437,32 @@
     function pollJob(jobId) {
       clearInterval(pollTimer);
       pollTimer = setInterval(async () => {
-        const res = await fetch(`/api/jobs/${jobId}`);
-        const data = await res.json();
-        statusText.textContent = `${data.message} (${data.percent}%)`;
-        progressBar.style.width = `${Math.max(5, data.percent)}%`;
+        try {
+          const res = await fetch(`/api/jobs/${jobId}`);
+          if (!res.ok) return;
+          const data = await res.json();
+          const suffix = data.status === "building" ? " (FFmpeg mastering — may take a moment for long books)" : "";
+          statusText.textContent = `${data.message} (${data.percent}%)${suffix}`;
+          progressBar.style.width = `${Math.max(5, data.percent)}%`;
 
-        if (data.status === "done") {
-          clearInterval(pollTimer);
-          progressBar.style.width = "100%";
-          statusText.textContent = `Done! ${data.book_title} (${data.chapters_converted} chapters, ${data.duration_seconds}s)`;
-          audioPlayer.src = data.download_url;
-          downloadLink.href = data.download_url;
-          resultArea.classList.remove("hidden");
-          convertBtn.disabled = false;
-        } else if (data.status === "error") {
-          clearInterval(pollTimer);
-          convertError.textContent = data.error || "Conversion failed.";
-          convertError.classList.remove("hidden");
-          convertBtn.disabled = false;
+          if (data.status === "done") {
+            clearInterval(pollTimer);
+            progressBar.style.width = "100%";
+            statusText.textContent = `Done! ${data.book_title} (${data.chapters_converted} chapters, ${data.duration_seconds}s)`;
+            audioPlayer.src = data.download_url;
+            downloadLink.href = data.download_url;
+            resultArea.classList.remove("hidden");
+            convertBtn.disabled = false;
+          } else if (data.status === "error") {
+            clearInterval(pollTimer);
+            convertError.textContent = data.error || "Conversion failed.";
+            convertError.classList.remove("hidden");
+            convertBtn.disabled = false;
+          }
+        } catch {
+          statusText.textContent = "Reconnecting to local PageCast server...";
         }
-      }, 900);
+      }, 1000);
     }
 
     loadVoices("edge");

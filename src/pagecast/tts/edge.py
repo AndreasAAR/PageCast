@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 import edge_tts
@@ -24,6 +25,8 @@ class EdgeTTSEngine:
     default_voice = "en-HK-YanNeural"
     max_chars_per_chunk = 2200
     audio_extension = ".mp3"
+    chunk_timeout_seconds: float = 45.0
+    max_retries: int = 3
 
     async def synthesize_to_file(
         self,
@@ -36,12 +39,24 @@ class EdgeTTSEngine:
         selected_voice = voice or self.default_voice
         rate = _speed_to_edge_rate(speed)
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            communicate = edge_tts.Communicate(text=text, voice=selected_voice, rate=rate)
-            await communicate.save(str(output_path))
-        except Exception as exc:
-            raise TTSError(f"Edge-TTS synthesis failed ({selected_voice}): {exc}") from exc
-        return output_path
+
+        last_exc: Exception | None = None
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                communicate = edge_tts.Communicate(text=text, voice=selected_voice, rate=rate)
+                await asyncio.wait_for(
+                    communicate.save(str(output_path)),
+                    timeout=self.chunk_timeout_seconds,
+                )
+                return output_path
+            except Exception as exc:
+                last_exc = exc
+                if attempt < self.max_retries:
+                    await asyncio.sleep(min(4.0, 0.75 * (2 ** (attempt - 1))))
+
+        raise TTSError(
+            f"Edge-TTS synthesis failed after {self.max_retries} attempts ({selected_voice}): {last_exc}"
+        ) from last_exc
 
     async def list_voices(self, language_prefix: str | None = None) -> list[VoiceInfo]:
         try:
