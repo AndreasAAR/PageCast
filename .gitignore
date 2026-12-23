@@ -18,6 +18,7 @@ htmlcov/
 
 # PageCast runtime artifacts & local models
 input/
+input_books/
 output/
 .pagecast_cache/
 .pagecast_web/
