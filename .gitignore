@@ -17,6 +17,7 @@ venv/
 htmlcov/
 
 # PageCast runtime artifacts & local models
+input/
 output/
 .pagecast_cache/
 .pagecast_web/
